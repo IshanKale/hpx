@@ -257,8 +257,16 @@ namespace {
         std::size_t const huge = 4 *
             (std::max) ({available * available * core, available * start,
                 available * per_core, std::size_t(1000000)});
+        // with a table of the cores by work, its last cores (at most the
+        // available ones) take the place of all of them
+        std::size_t expected_huge = available;
+        if (costs.cores_by_work != nullptr && !costs.cores_by_work->empty())
+        {
+            expected_huge =
+                (std::min) (costs.cores_by_work->back().cores, available);
+        }
         HPX_TEST_EQ_MSG(tscs.processing_units_count(exec, iteration, huge),
-            available, executor.c_str());
+            expected_huge, executor.c_str());
 
         // on two cores, a loop of one core's work has chunks of the value
         HPX_TEST_EQ_MSG(tscs.get_chunk_size(exec, iteration, 2, per_core),
@@ -312,6 +320,19 @@ int main(int argc, char* argv[])
     check_file();
     check_report();
 
+    // the report has the times of the shapes of loops the tables come from,
+    // for both executors
+    {
+        std::string const json = read_file(report_file);
+        for (char const* member : {"\"table_shape_times\": [{",
+                 "\"executor\": \"parallel\", \"pool_size\"",
+                 "\"executor\": \"suspending_fork_join\", \"pool_size\"",
+                 "\"loop\": \"copy\"", "\"placement\": \"cold\""})
+        {
+            HPX_TEST_MSG(json.find(member) != std::string::npos, member);
+        }
+    }
+
     // the file through the runtime: accepted with --hpx:config, and its
     // values reach the executors
     std::string const config = "--hpx:config=" + chunk_file;
@@ -336,6 +357,15 @@ int main(int argc, char* argv[])
             HPX_TEST_MSG(json.find(member) != std::string::npos, member);
         }
     }
+
+    // a file with a table of the cores by work: the runtime takes it, the
+    // loops at its breakpoints get its cores, the check holds
+    {
+        std::ofstream out(wrong_file);
+        out << "[hpx.task_size_chunk_size.parallel." << pool_size << "]\n"
+            << "cores_by_work_us = 0.002:2,0.004:" << pool_size << "\n";
+    }
+    HPX_TEST_EQ(run_tool("--chunk --check \"" + wrong_file + "\""), 0);
 
     // a file whose value the runtime doesn't take (above a second, out of
     // range): the executor keeps the default, the check fails

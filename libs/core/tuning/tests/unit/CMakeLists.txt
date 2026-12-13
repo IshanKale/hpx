@@ -6,6 +6,7 @@
 
 set(tests
     chunk_costs
+    chunk_table
     host_fingerprint
     idle_settings
     json
@@ -14,6 +15,8 @@ set(tests
     statistics
     tuning_table
 )
+
+set(chunk_table_PARAMETERS THREADS_PER_LOCALITY 4)
 
 foreach(test ${tests})
   set(sources ${test}.cpp)
